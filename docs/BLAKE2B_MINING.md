@@ -7,10 +7,13 @@
 > Enabling this backend does **not** let the device mine Bitcoin (BTC) — for
 > BTC, build without `POW_BLAKE2B`.
 >
-> As of 2026-08-31 the fork chain is **still SHA-256d** (every block is
-> `version 0x20000000`); the BLAKE2b PoW switch is scheduled for ~Sept 2026 and
-> had not activated. Check for the first block whose version has bit
-> `0x80000000` set (e.g. via `https://mempool.guide/api/v1/blocks`).
+> **BLAKE2b PoW is live**, activated at block **961640** (2026-08-30): that block
+> and every one since carry the 164-byte header-v2 with `version 0xa0000000`
+> (`0x80000000` v2 bit | `0x20000000`). Note that mempool.guide's *block-list*
+> API (`/api/v1/blocks`) reports `version` with the v2 bit **masked off** (shows
+> `0x20000000`) — to see the real value fetch the raw header
+> (`/api/block/<hash>/header`); a v2 block's header is 164 bytes, a SHA-256d
+> block's is 80.
 >
 > Sources this was reverse-engineered from (RC-stage software; the wire format
 > may still change before/after launch):
@@ -170,10 +173,15 @@ asset job and is not done here.
   submit format are all correct.
 * BLAKE2b core + PoW math also checked offline against a Python mirror of the
   Knots / datum_gateway sources (`tools/verify_*.py`, boot self-test).
+* **Cross-checked against a real mined block.** Parsing the on-chain 164-byte
+  header of block 962286 (PyBLØCK-mined): `m_flags = 0` → ASIC profile 0 (the
+  path this firmware implements) and `m_xor_key = 0` → the pooled-miner
+  assumption (xor mask 0) holds, so this code's hot-path hash equals the
+  consensus `GetHash()` for these blocks. `m_extranonce` starts `00000000
+  b10cf00d…` — a PyBLØCK extranonce1, i.e. that pool is finding real blocks with
+  exactly the work format produced here.
 * **Not yet done on hardware**: an actually-accepted share (needs ~2³² real
-  hashes) and a real block (needs the chain's BLAKE2b activation, ~Sept 2026 —
-  until then every chain block is still SHA-256d and a found block would be
-  rejected by the fork node).
+  hashes) and a solved block.
 * `mining.suggest_difficulty` is **not** sent (PyBLØCK, a public-pool fork,
   answers `Method not found`); the pool sets difficulty itself after subscribe.
 * All of this is RC/beta software; if a pool changes the notify/submit shape,
