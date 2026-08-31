@@ -311,7 +311,9 @@ void runStratumWorkerBlake2b(void* name) {
                 continue;
             }
             b2b_stratum_authorize(s_client, Settings.BtcWallet, Settings.PoolPassword);
-            b2b_stratum_suggest_difficulty(s_client, B2B_DEFAULT_DIFF);
+            // The gateway/pool sets the difficulty itself right after subscribe.
+            // mining.suggest_difficulty is not universally supported (public-pool
+            // forks reject it), so we don't send it.
             subscribed = true;
             s_lastTX = millis();
             last_job_ms = millis();
@@ -340,15 +342,12 @@ void runStratumWorkerBlake2b(void* name) {
 
         b2b_drain_results();
 
+        // The pool pushes a fresh mining.notify every ~30-60s; prolonged silence
+        // means the socket is dead. Reconnect rather than mine stale work.
         uint32_t now = millis();
-        if (now < s_lastTX) s_lastTX = now;
-        if (now > s_lastTX + KEEPALIVE_TIME_ms) {
-            b2b_stratum_suggest_difficulty(s_client, s_diff);
-            s_lastTX = now;
-        }
         if (now < last_job_ms) last_job_ms = now;
-        if (now > last_job_ms + 10 * 60 * 1000) {
-            Serial.println("[B2B] no job for 10 min, reconnecting");
+        if (now > last_job_ms + 4 * 60 * 1000) {
+            Serial.println("[B2B] no job for 4 min, reconnecting");
             s_client.stop();
             subscribed = false;
             b2b_job_stop();

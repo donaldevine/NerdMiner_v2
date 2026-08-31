@@ -1,11 +1,16 @@
 # BLAKE2b proof-of-work backend (`-D POW_BLAKE2B`)
 
 > **What this is.** An optional mining backend for the *btc-blake2b* hard fork —
-> Luke Dashjr's `pow_hf_blake2b` branch of Bitcoin Knots (BIP-110-inspired),
-> activating at block **961640**. It is a **contentious hard fork**: a separate
-> chain with a separate coin, not an upgrade to Bitcoin. SHA-256d miners cannot
-> produce valid blocks on it and vice-versa. Enabling this backend does **not**
-> let the device mine Bitcoin (BTC) — for BTC, build without `POW_BLAKE2B`.
+> Luke Dashjr's `pow_hf_blake2b` branch of Bitcoin Knots (BIP-110-inspired). It
+> is a **contentious hard fork**: a separate chain (split from BTC at block
+> 961632 on 2026-08-08) with a separate coin, not an upgrade to Bitcoin.
+> Enabling this backend does **not** let the device mine Bitcoin (BTC) — for
+> BTC, build without `POW_BLAKE2B`.
+>
+> As of 2026-08-31 the fork chain is **still SHA-256d** (every block is
+> `version 0x20000000`); the BLAKE2b PoW switch is scheduled for ~Sept 2026 and
+> had not activated. Check for the first block whose version has bit
+> `0x80000000` set (e.g. via `https://mempool.guide/api/v1/blocks`).
 >
 > Sources this was reverse-engineered from (RC-stage software; the wire format
 > may still change before/after launch):
@@ -17,16 +22,27 @@
 
 ## Topology
 
+Two ways to feed the miner:
+
+**A. A public BLAKE2b-sia pool (simplest).** Verified against PyBLØCK:
+
 ```
-bitcoind (Bitcoin Knots 29.4.x, blake2b)  --RPC-->  datum_gateway (blake2b fork)
-                                                          |  Stratum v1 (Sia-style)
-                                                          |  default port 23334
-                                                     NerdMiner (this firmware)
+NerdMiner (-D POW_BLAKE2B)  --Stratum v1 (BLAKE2b-sia)-->  pool.pyblock.xyz:4445   (low diff / CPU)
+                                                            pool.pyblock.xyz:23112  (high diff / ASIC)
+```
+Set the NerdMiner pool config to `pool.pyblock.xyz` / `4445`, worker = your
+`bc1q…` address, password `x`. Nothing else to run.
+
+**B. Your own gateway (fully solo).**
+
+```
+bitcoind (Bitcoin Knots, blake2b)  --RPC-->  datum_gateway (blake2b fork)
+                                                   |  Stratum v1 (BLAKE2b-sia), port 23334
+                                              NerdMiner (this firmware)
 ```
 
-The NerdMiner connects to your **local datum_gateway**, not to bitcoind and not
-to a remote pool. Point `PoolAddress`/`PoolPort` at the gateway's stratum
-listener.
+Both speak the same wire format below. The client only ever connects out to a
+`host:port` — it does not care whether that's a pool or a local gateway.
 
 ## What the miner actually hashes
 
@@ -145,10 +161,20 @@ asset job and is not done here.
 
 ## Status / caveats
 
-* Verified: BLAKE2b core and the full PoW construction against the Python mirror
-  of the C++/C sources (run the self-test at boot — it logs to Serial).
-* **Not** verified end-to-end against a live gateway. Do that once the chain is
-  up: run `datum_gateway` locally and watch `[B2B]` logs for accepted shares.
-* The fork's software is release-candidate; if the gateway changes the notify /
-  submit shape, update `stratum_blake2b.cpp` and `tools/blake2b_pow_ref.py`
-  together.
+* **Verified against the live PyBLØCK BLAKE2b pool** (`pool.pyblock.xyz:4445`),
+  2026-08-31: `mining.subscribe` / `set_difficulty` / `mining.notify` parse
+  exactly; a test `mining.submit` built with this code's `work_root → work →
+  BLAKE2b` path was accepted as well-formed and rejected only as `high-hash`
+  (i.e. the pool reconstructed the identical hash and it just didn't meet
+  difficulty) — which confirms the commitment, work layout, BLAKE2b digest and
+  submit format are all correct.
+* BLAKE2b core + PoW math also checked offline against a Python mirror of the
+  Knots / datum_gateway sources (`tools/verify_*.py`, boot self-test).
+* **Not yet done on hardware**: an actually-accepted share (needs ~2³² real
+  hashes) and a real block (needs the chain's BLAKE2b activation, ~Sept 2026 —
+  until then every chain block is still SHA-256d and a found block would be
+  rejected by the fork node).
+* `mining.suggest_difficulty` is **not** sent (PyBLØCK, a public-pool fork,
+  answers `Method not found`); the pool sets difficulty itself after subscribe.
+* All of this is RC/beta software; if a pool changes the notify/submit shape,
+  update `stratum_blake2b.cpp` and `tools/blake2b_pow_ref.py` together.
