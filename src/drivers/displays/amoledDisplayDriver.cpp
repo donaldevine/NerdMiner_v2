@@ -109,6 +109,14 @@ void amoledDisplay_MinerScreen(unsigned long mElapsed)
   render.setFontSize(FS(10));
   render.rdrawString(data.currentTime.c_str(), X(286), Y(1), TFT_BLACK);
 
+#ifdef POW_BLAKE2B
+  // Opaque algorithm badge - this build mines the BLAKE2b fork, not BTC.
+  background.fillRect(0, 0, X(90), Y(18), TFT_ORANGE);
+  background.setTextDatum(TL_DATUM);
+  background.setTextColor(TFT_BLACK, TFT_ORANGE);
+  background.drawString(POW_ALGO_LABEL, X(5), Y(2), 2);
+#endif
+
   // Push prepared background to screen
   lcd_PushColors(0, 0, WIDTH, HEIGHT, (uint16_t *)background.getPointer());
 }
