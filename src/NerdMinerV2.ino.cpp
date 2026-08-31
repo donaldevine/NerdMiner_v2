@@ -15,6 +15,7 @@
 #include "drivers/storage/SDCard.h"
 #include "ShaTests/nerdSHA_HWTest.h"
 #include "timeconst.h"
+#include "version.h"
 
 #ifdef POW_BLAKE2B
 #include "blake2b/mining_blake2b.h"
@@ -110,7 +111,16 @@ void setup()
   #endif
 
   /******** INIT NERDMINER ************/
+#ifdef POW_BLAKE2B
+  Serial.println("");
+  Serial.println("=====================================================");
+  Serial.println(" NerdMiner " CURRENT_VERSION " - " POW_ALGO_LABEL " PoW backend");
+  Serial.println(" Mining the btc-blake2b hard fork (NOT Bitcoin/BTC).");
+  Serial.println(" Point the pool setting at a local datum_gateway.");
+  Serial.println("=====================================================");
+#else
   Serial.println("NerdMiner v2 starting......");
+#endif
 
   /******** INIT DISPLAY ************/
   initDisplay();

@@ -147,7 +147,7 @@ void sp_kcDisplay_LoadingScreen(void)
   tft.fillScreen(TFT_BLACK);
   tft.pushImage(0, 0, initWidth, initHeight, initScreen);
   tft.setTextColor(TFT_GOLD);
-  tft.drawString(CURRENT_VERSION, 2, 100, FONT2); 
+  tft.drawString(VERSION_DISPLAY, 2, 100, FONT2);
 }
 
 void sp_kcDisplay_SetupScreen(void)

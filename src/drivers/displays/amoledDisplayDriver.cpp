@@ -214,7 +214,7 @@ void amoledDisplay_LoadingScreen(void)
   background.fillScreen(TFT_BLACK);
   background.pushImage(0, 0, initWidth, initHeight, initScreen);
   background.setTextColor(TFT_BLACK);
-  background.drawString(CURRENT_VERSION, X(24), Y(147), FONT2);
+  background.drawString(VERSION_DISPLAY, X(24), Y(147), FONT2);
 
   lcd_PushColors(0, 0, WIDTH, HEIGHT, (uint16_t *)background.getPointer());
 }

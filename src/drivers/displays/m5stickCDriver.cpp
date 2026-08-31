@@ -167,7 +167,7 @@ void m5stickCDriver_LoadingScreen(void)
   M5.Lcd.setTextFont(2);
   M5.Lcd.setTextColor(ORANGE,BLACK);
   M5.Lcd.setCursor(100, 10);
-  M5.Lcd.println(CURRENT_VERSION);
+  M5.Lcd.println(VERSION_DISPLAY);
 }
 
 void m5stickCDriver_SetupScreen(void)

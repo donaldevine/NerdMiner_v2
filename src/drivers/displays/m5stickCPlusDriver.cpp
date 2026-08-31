@@ -244,7 +244,7 @@ void m5stickCPlusDriver_LoadingScreen(void)
   tft.setTextFont(2);
   tft.setTextColor(TFT_BLACK);
   tft.setCursor(20, 110);
-  tft.println(CURRENT_VERSION);
+  tft.println(VERSION_DISPLAY);
 }
 
 void m5stickCPlusDriver_SetupScreen(void)

@@ -127,6 +127,22 @@ message is one block and finalisation depends on the length.
 | `src/blake2b/mining_blake2b.{h,cpp}` | stratum + worker tasks (replace the SHA path when `POW_BLAKE2B`) |
 | `tools/blake2b_pow_ref.py` | Python reference / vector generator |
 
+## On-screen / serial indication
+
+To make it obvious the device is **not** mining BTC, `-D POW_BLAKE2B` swaps some
+wording (`version.h` → `POW_ALGO_LABEL` = `"BLAKE2b"`, `VERSION_DISPLAY`):
+
+* boot serial banner ("Mining the btc-blake2b hard fork (NOT Bitcoin/BTC)")
+* TFT loading screen shows `V1.8.3 BLAKE2b`
+* T-Display S3 mining screen: a small `BLAKE2b` badge top-left
+  (`tDisplayDriver.cpp`, nudge the coords if it clashes with your art)
+* SSD1306 OLED: header reads `NERDMINER BLAKE2b`, splash adds `BLAKE2b fork`
+* headless (no-display / LED) builds: every serial stats line is prefixed `[BLAKE2b]`
+
+The mining-screen **background bitmaps** (`src/media/images_*.h`, one set per
+resolution) still carry the original Bitcoin art — replacing those is a separate
+asset job and is not done here.
+
 ## Status / caveats
 
 * Verified: BLAKE2b core and the full PoW construction against the Python mirror

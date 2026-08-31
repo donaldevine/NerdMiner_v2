@@ -363,7 +363,7 @@ void t_hmiDisplay_LoadingScreen(void)
   // tft.pushImage(0, 0, initWidth, initHeight, initScreen);
   tft.pushImage(0, 0, initWidth, initHeight, initScreen);
   tft.setTextColor(TFT_BLACK);
-  tft.drawString(CURRENT_VERSION, 24, 147, FONT2);
+  tft.drawString(VERSION_DISPLAY, 24, 147, FONT2);
   delay(2000);
   tft.fillScreen(TFT_BLACK);
   // tft.pushImage(0, 0, initWidth, initHeight, MinerScreen);

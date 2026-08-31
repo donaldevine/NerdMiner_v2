@@ -237,7 +237,7 @@ void tDisplay_LoadingScreen(void)
   tft.fillScreen(TFT_BLACK);
   tft.pushImage(0, 0, initWidth, initHeight, initScreen);
   tft.setTextColor(TFT_BLACK);
-  tft.drawString(CURRENT_VERSION, 24, 147, FONT2);
+  tft.drawString(VERSION_DISPLAY, 24, 147, FONT2);
 }
 
 void tDisplay_SetupScreen(void)

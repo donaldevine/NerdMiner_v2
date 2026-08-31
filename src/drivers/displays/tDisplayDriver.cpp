@@ -105,6 +105,15 @@ void tDisplay_MinerScreen(unsigned long mElapsed)
   render.setFontSize(10);
   render.rdrawString(data.currentTime.c_str(), 286, 1, TFT_BLACK);
 
+#ifdef POW_BLAKE2B
+  // Algorithm badge - this build mines the BLAKE2b fork, not BTC.
+  // Nudge the coords if it clashes with your board's background art.
+  background.setTextFont(2);
+  background.setTextDatum(TL_DATUM);
+  background.setTextColor(TFT_BLACK);
+  background.drawString(POW_ALGO_LABEL, 6, 2, 2);
+#endif
+
   // Push prepared background to screen
   background.pushSprite(0, 0);
 }
@@ -254,7 +263,7 @@ void tDisplay_LoadingScreen(void)
   tft.fillScreen(TFT_BLACK);
   tft.pushImage(0, 0, initWidth, initHeight, initScreen);
   tft.setTextColor(TFT_BLACK);
-  tft.drawString(CURRENT_VERSION, 24, 147, FONT2);
+  tft.drawString(VERSION_DISPLAY, 24, 147, FONT2);
 }
 
 void tDisplay_SetupScreen(void)

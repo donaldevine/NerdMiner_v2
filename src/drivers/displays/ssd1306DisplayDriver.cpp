@@ -5,6 +5,7 @@
 
 #include <U8g2lib.h>
 #include "monitor.h"
+#include "version.h"
 
 #ifdef U8X8_HAVE_HW_I2C
 #include <Wire.h>
@@ -41,7 +42,11 @@ void ssd1306Display_Screen1(unsigned long mElapsed) {
 
   // Header
   u8g2.setFont(u8g2_font_6x10_tf);
+#ifdef POW_BLAKE2B
+  u8g2.drawStr(0, 10, "NERDMINER " POW_ALGO_LABEL);
+#else
   u8g2.drawStr(0, 10, "NERDMINER v2");
+#endif
   u8g2.drawHLine(0, 12, 128);
 
   // Hashrate (big)
@@ -90,8 +95,12 @@ void ssd1306Display_LoadingScreen(void) {
   Serial.println("Loading...");
   u8g2.clearBuffer();
   u8g2.setFont(u8g2_font_helvB18_tf);
-  u8g2.drawStr(10, 30, "NERD");
-  u8g2.drawStr(10, 55, "MINER");
+  u8g2.drawStr(10, 28, "NERD");
+  u8g2.drawStr(10, 50, "MINER");
+#ifdef POW_BLAKE2B
+  u8g2.setFont(u8g2_font_5x7_tf);
+  u8g2.drawStr(10, 62, POW_ALGO_LABEL " fork");
+#endif
   u8g2.sendBuffer();
 }
 
