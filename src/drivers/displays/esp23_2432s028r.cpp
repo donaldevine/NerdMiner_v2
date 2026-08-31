@@ -283,13 +283,7 @@ void esp32_2432S028R_MinerScreen(unsigned long mElapsed)
   // Delete sprite to free the memory heap
   background.deleteSprite();
 
-#ifdef POW_BLAKE2B
-  // Opaque algorithm badge - this build mines the BLAKE2b fork, not BTC.
-  tft.fillRect(0, 0, 82, 16, TFT_ORANGE);
-  tft.setTextDatum(TL_DATUM);
-  tft.setTextColor(TFT_BLACK, TFT_ORANGE);
-  tft.drawString(POW_ALGO_LABEL, 4, 1, 2);
-#endif
+  // POW_BLAKE2B: "BLAKE2b" is baked into MinerScreen (media/images_320_170.h).
 
   Serial.printf(">>> Completed %s share(s), %s Khashes, avg. hashrate %s KH/s\n",
                 data.completedShares.c_str(), data.totalKHashes.c_str(), data.currentHashRate.c_str());

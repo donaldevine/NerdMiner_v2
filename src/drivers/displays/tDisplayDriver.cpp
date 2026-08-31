@@ -105,14 +105,8 @@ void tDisplay_MinerScreen(unsigned long mElapsed)
   render.setFontSize(10);
   render.rdrawString(data.currentTime.c_str(), 286, 1, TFT_BLACK);
 
-#ifdef POW_BLAKE2B
-  // Opaque algorithm badge - this build mines the BLAKE2b fork, not BTC.
-  // Drawn on top of the background so it shows regardless of the artwork.
-  background.fillRect(0, 0, 84, 18, TFT_ORANGE);
-  background.setTextDatum(TL_DATUM);
-  background.setTextColor(TFT_BLACK, TFT_ORANGE);
-  background.drawString(POW_ALGO_LABEL, 5, 2, 2);
-#endif
+  // POW_BLAKE2B: the "BLAKE2b" line under the logo is baked into MinerScreen
+  // (media/images_320_170.h).
 
   // Push prepared background to screen
   background.pushSprite(0, 0);

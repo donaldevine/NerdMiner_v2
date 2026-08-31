@@ -204,13 +204,7 @@ void t_hmiDisplay_MinerScreen(unsigned long mElapsed)
   else
     printMemPoolFees(mElapsed);
 
-#ifdef POW_BLAKE2B
-  // Opaque algorithm badge - this build mines the BLAKE2b fork, not BTC.
-  background.fillRect(0, 0, 78, 15, TFT_ORANGE);
-  background.setTextDatum(TL_DATUM);
-  background.setTextColor(TFT_BLACK, TFT_ORANGE);
-  background.drawString(POW_ALGO_LABEL, 4, 1, 2);
-#endif
+  // POW_BLAKE2B: "BLAKE2b" is baked into MinerScreen (media/images_320_170.h).
 
   // Push prepared background to screen
   background.pushSprite(0, 0);
