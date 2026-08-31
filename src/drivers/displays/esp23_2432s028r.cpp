@@ -152,9 +152,9 @@ bool createBackgroundSprite(int16_t wdt, int16_t hgt){  // Set the background an
 extern unsigned long mPoolUpdate;
 
 void printPoolData(){
-  if ((hasChangedScreen) || (mPoolUpdate == 0) || (millis() - mPoolUpdate > UPDATE_POOL_min * 60 * 1000)){     
-      if (Settings.PoolAddress != "tn.vkbit.com") { 
-          pData = getPoolData();             
+  pool_data pData = getPoolData(); // local snapshot (runAPICaller owns the global)
+  if ((hasChangedScreen) || (mPoolUpdate == 0) || (millis() - mPoolUpdate > UPDATE_POOL_min * 60 * 1000)){
+      if (Settings.PoolAddress != "tn.vkbit.com") {
           background.createSprite(320,50); //Background Sprite
           if (!background.created()) {    
             Serial.println("###### POOL SPRITE ERROR ######");

@@ -113,8 +113,8 @@ void t_hmiDisplay_AlternateRotation(void)
 void printPoolData()
 {
   // Serial.print("\nPool ============ Free Heap:");
-  // Serial.println(ESP.getFreeHeap()); 
-  pData = getPoolData();
+  // Serial.println(ESP.getFreeHeap());
+  pool_data pData = getPoolData(); // local snapshot (runAPICaller owns the global)
 
   background.pushImage(0, 170, 320, 70, bottonPoolScreen);
   render.setLineSpaceRatio(1);

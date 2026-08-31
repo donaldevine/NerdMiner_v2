@@ -5,6 +5,7 @@
 #include <NTPClient.h>
 #include <WiFiUdp.h>
 #include <list>
+#include <mutex>
 #include "mining.h"
 #include "utils.h"
 #include "monitor.h"
@@ -37,6 +38,10 @@ global_data gData;
 pool_data pData;
 String poolAPIUrl;
 
+// Guards the shared chain-data (current_block, gData, pData) that the background
+// runAPICaller task writes and the display task reads.
+static std::mutex s_apiMtx;
+
 
 void setup_monitor(void){
     /******** TIME ZONE SETTING *****/
@@ -56,50 +61,57 @@ void setup_monitor(void){
 
 unsigned long mGlobalUpdate =0;
 
+// Called only from runAPICaller (background). Writes gData under s_apiMtx.
 void updateGlobalData(void){
-    
+
     if((mGlobalUpdate == 0) || (millis() - mGlobalUpdate > UPDATE_Global_min * 60 * 1000)){
-    
+
         if (WiFi.status() != WL_CONNECTED) return;
-            
+
         //Make first API call to get global hash and current difficulty
         HTTPClient http;
-        http.setTimeout(10000);
+        http.setTimeout(8000);
         try {
         http.begin(getGlobalHash);
         int httpCode = http.GET();
 
         if (httpCode == HTTP_CODE_OK) {
             String payload = http.getString();
-            
+
             StaticJsonDocument<1024> doc;
             deserializeJson(doc, payload);
             String temp = "";
+            String gh, gd;
             if (doc.containsKey("currentHashrate")) temp = String(doc["currentHashrate"].as<float>());
             if(temp.length()>18 + 3) //Exahashes more than 18 digits + 3 digits decimals
-              gData.globalHash = temp.substring(0,temp.length()-18 - 3);
+              gh = temp.substring(0,temp.length()-18 - 3);
             if (doc.containsKey("currentDifficulty")) temp = String(doc["currentDifficulty"].as<float>());
             if(temp.length()>10 + 3){ //Terahash more than 10 digits + 3 digit decimals
               temp = temp.substring(0,temp.length()-10 - 3);
-              gData.difficulty = temp.substring(0,temp.length()-2) + "." + temp.substring(temp.length()-2,temp.length()) + "T";
+              gd = temp.substring(0,temp.length()-2) + "." + temp.substring(temp.length()-2,temp.length()) + "T";
             }
             doc.clear();
+            {
+              std::lock_guard<std::mutex> lk(s_apiMtx);
+              if (gh.length()) gData.globalHash = gh;
+              if (gd.length()) gData.difficulty = gd;
+            }
 
             mGlobalUpdate = millis();
         }
         http.end();
 
-      
+
         //Make third API call to get fees
         http.begin(getFees);
         httpCode = http.GET();
 
         if (httpCode == HTTP_CODE_OK) {
             String payload = http.getString();
-            
+
             StaticJsonDocument<1024> doc;
             deserializeJson(doc, payload);
-            String temp = "";
+            std::lock_guard<std::mutex> lk(s_apiMtx);
             if (doc.containsKey("halfHourFee")) gData.halfHourFee = doc["halfHourFee"].as<int>();
 #ifdef SCREEN_FEES_ENABLE
             if (doc.containsKey("fastestFee"))  gData.fastestFee = doc["fastestFee"].as<int>();
@@ -111,7 +123,7 @@ void updateGlobalData(void){
 
             mGlobalUpdate = millis();
         }
-        
+
         http.end();
         } catch(...) {
           Serial.println("Global data HTTP error caught");
@@ -122,78 +134,81 @@ void updateGlobalData(void){
 
 unsigned long mHeightUpdate = 0;
 
-String getBlockHeight(void){
-    
-    if((mHeightUpdate == 0) || (millis() - mHeightUpdate > UPDATE_Height_min * 60 * 1000)){
-    
-        if (WiFi.status() != WL_CONNECTED) return current_block;
-            
-        HTTPClient http;
-        http.setTimeout(10000);
-        try {
-        http.begin(getHeightAPI);
-        int httpCode = http.GET();
+// Called only from runAPICaller (background).
+void fetchBlockHeight(void){
 
-        if (httpCode == HTTP_CODE_OK) {
-            String payload = http.getString();
-            payload.trim();
+    if(!((mHeightUpdate == 0) || (millis() - mHeightUpdate > UPDATE_Height_min * 60 * 1000)))
+        return;
+    if (WiFi.status() != WL_CONNECTED) return;
 
+    HTTPClient http;
+    http.setTimeout(8000);
+    try {
+    http.begin(getHeightAPI);
+    int httpCode = http.GET();
+
+    if (httpCode == HTTP_CODE_OK) {
+        String payload = http.getString();
+        payload.trim();
+        if (payload.length() && payload.length() < 12) {
+            std::lock_guard<std::mutex> lk(s_apiMtx);
             current_block = payload;
-
-            mHeightUpdate = millis();
-        }        
-        http.end();
-        } catch(...) {
-          Serial.println("Height HTTP error caught");
-          http.end();
         }
+        mHeightUpdate = millis();
     }
-  
+    http.end();
+    } catch(...) {
+      Serial.println("Height HTTP error caught");
+      http.end();
+    }
+}
+
+// Display-side: never touches the network.
+String getBlockHeight(void){
+  std::lock_guard<std::mutex> lk(s_apiMtx);
   return current_block;
 }
 
 unsigned long mBTCUpdate = 0;
 
+// Called only from runAPICaller (background).
+void fetchBTCprice(void){
+
+    if(!((mBTCUpdate == 0) || (millis() - mBTCUpdate > UPDATE_BTC_min * 60 * 1000)))
+        return;
+    if (WiFi.status() != WL_CONNECTED) return;
+
+    HTTPClient http;
+    http.setTimeout(8000);
+
+    try {
+    http.begin(getBTCAPI);
+    int httpCode = http.GET();
+
+    if (httpCode == HTTP_CODE_OK) {
+        String payload = http.getString();
+
+        StaticJsonDocument<1024> doc;
+        deserializeJson(doc, payload);
+
+        if (doc.containsKey("bitcoin") && doc["bitcoin"].containsKey("usd")) {
+            bitcoin_price = doc["bitcoin"]["usd"]; // 32-bit store, no lock needed
+        }
+
+        doc.clear();
+
+        mBTCUpdate = millis();
+    }
+
+    http.end();
+    } catch(...) {
+      Serial.println("BTC price HTTP error caught");
+      http.end();
+    }
+}
+
+// Display-side: never touches the network.
 String getBTCprice(void){
-    
-    if((mBTCUpdate == 0) || (millis() - mBTCUpdate > UPDATE_BTC_min * 60 * 1000)){
-    
-        if (WiFi.status() != WL_CONNECTED) {
-            static char price_buffer[16];
-            snprintf(price_buffer, sizeof(price_buffer), "$%u", bitcoin_price);
-            return String(price_buffer);
-        }
-        
-        HTTPClient http;
-        http.setTimeout(10000);
-        bool priceUpdated = false;
-
-        try {
-        http.begin(getBTCAPI);
-        int httpCode = http.GET();
-
-        if (httpCode == HTTP_CODE_OK) {
-            String payload = http.getString();
-
-            StaticJsonDocument<1024> doc;
-            deserializeJson(doc, payload);
-          
-            if (doc.containsKey("bitcoin") && doc["bitcoin"].containsKey("usd")) {
-                bitcoin_price = doc["bitcoin"]["usd"];
-            }
-
-            doc.clear();
-
-            mBTCUpdate = millis();
-        }
-        
-        http.end();
-        } catch(...) {
-          Serial.println("BTC price HTTP error caught");
-          http.end();
-        }
-    }  
-  
   static char price_buffer[16];
   snprintf(price_buffer, sizeof(price_buffer), "$%u", bitcoin_price);
   return String(price_buffer);
@@ -204,30 +219,40 @@ unsigned long initialMillis = millis();
 unsigned long initialTime = 0;
 unsigned long mPoolUpdate = 0;
 
-void getTime(unsigned long* currentHours, unsigned long* currentMinutes, unsigned long* currentSeconds){
-  
-  //Check if need an NTP call to check current time
-  if((mTriggerUpdate == 0) || (millis() - mTriggerUpdate > UPDATE_PERIOD_h * 60 * 60 * 1000)){ //60 sec. * 60 min * 1000ms
-    if(WiFi.status() == WL_CONNECTED) {
-        if(timeClient.update()) mTriggerUpdate = millis(); //NTP call to get current time
-        initialTime = timeClient.getEpochTime(); // Guarda la hora inicial (en segundos desde 1970)
-        Serial.print("TimeClient NTPupdateTime ");
-    }
+// NTP sync - called only from runAPICaller (background). timeClient.update()
+// can block up to ~1s, so it must not run on the display task.
+void fetchTime(void){
+  if(!((mTriggerUpdate == 0) || (millis() - mTriggerUpdate > UPDATE_PERIOD_h * 60 * 60 * 1000)))
+    return;
+  if(WiFi.status() != WL_CONNECTED) return;
+  if(timeClient.update()) {
+    std::lock_guard<std::mutex> lk(s_apiMtx);
+    initialTime = timeClient.getEpochTime();
+    mTriggerUpdate = millis();
+    Serial.println("TimeClient NTP sync OK");
   }
+}
 
-  unsigned long elapsedTime = (millis() - mTriggerUpdate) / 1000; // Tiempo transcurrido en segundos
-  unsigned long currentTime = initialTime + elapsedTime; // La hora actual
+void getTime(unsigned long* currentHours, unsigned long* currentMinutes, unsigned long* currentSeconds){
 
-  // convierte la hora actual en horas, minutos y segundos
+  unsigned long base, t0;
+  { std::lock_guard<std::mutex> lk(s_apiMtx); base = initialTime; t0 = mTriggerUpdate; }
+
+  // Not synced yet: count up from 00:00:00 so it is visibly "not real time"
+  // rather than looking frozen.
+  unsigned long currentTime = (t0 == 0) ? (millis() / 1000)
+                                        : (base + (millis() - t0) / 1000);
+
   *currentHours = currentTime % 86400 / 3600;
   *currentMinutes = currentTime % 3600 / 60;
   *currentSeconds = currentTime % 60;
 }
 
 String getDate(){
-  
-  unsigned long elapsedTime = (millis() - mTriggerUpdate) / 1000; // Tiempo transcurrido en segundos
-  unsigned long currentTime = initialTime + elapsedTime; // La hora actual
+
+  unsigned long base, t0;
+  { std::lock_guard<std::mutex> lk(s_apiMtx); base = initialTime; t0 = mTriggerUpdate; }
+  unsigned long currentTime = (t0 == 0) ? (millis() / 1000) : (base + (millis() - t0) / 1000);
 
   // Convierte la hora actual (epoch time) en una estructura tm
   struct tm *tm = localtime((time_t *)&currentTime);
@@ -379,7 +404,9 @@ coin_data getCoinData(unsigned long mElapsed)
 {
   coin_data data;
 
-  updateGlobalData(); // Update gData vars asking mempool APIs
+  // gData is refreshed by runAPICaller; snapshot it under the lock.
+  global_data g;
+  { std::lock_guard<std::mutex> lk(s_apiMtx); g = gData; }
 
   data.completedShares = shares;
   data.totalKHashes = totalKHashes;
@@ -387,14 +414,14 @@ coin_data getCoinData(unsigned long mElapsed)
   data.btcPrice = getBTCprice();
   data.currentTime = getTime();
 #ifdef SCREEN_FEES_ENABLE
-  data.hourFee = String(gData.hourFee);
-  data.fastestFee = String(gData.fastestFee);
-  data.economyFee = String(gData.economyFee);
-  data.minimumFee = String(gData.minimumFee);
+  data.hourFee = String(g.hourFee);
+  data.fastestFee = String(g.fastestFee);
+  data.economyFee = String(g.economyFee);
+  data.minimumFee = String(g.minimumFee);
 #endif
-  data.halfHourFee = String(gData.halfHourFee) + " sat/vB";
-  data.netwrokDifficulty = gData.difficulty;
-  data.globalHashRate = gData.globalHash;
+  data.halfHourFee = String(g.halfHourFee) + " sat/vB";
+  data.netwrokDifficulty = g.difficulty;
+  data.globalHashRate = g.globalHash;
   data.blockHeight = getBlockHeight();
 
   unsigned long currentBlock = data.blockHeight.toInt();
@@ -436,80 +463,83 @@ String getPoolAPIUrl(void) {
     return poolAPIUrl;
 }
 
-pool_data getPoolData(void){
-    //pool_data pData;    
-    if((mPoolUpdate == 0) || (millis() - mPoolUpdate > UPDATE_POOL_min * 60 * 1000)){      
-        if (WiFi.status() != WL_CONNECTED) return pData;            
-        //Make first API call to get global hash and current difficulty
-        HTTPClient http;
-        http.setTimeout(10000);        
-        try {          
-          String btcWallet = Settings.BtcWallet;
-          // Serial.println(btcWallet);
-          if (btcWallet.indexOf(".")>0) btcWallet = btcWallet.substring(0,btcWallet.indexOf("."));
-#ifdef SCREEN_WORKERS_ENABLE
-          Serial.println("Pool API : " + poolAPIUrl+btcWallet);
-          http.begin(poolAPIUrl+btcWallet);
-#else
-          http.begin(String(getPublicPool)+btcWallet);
-#endif
-          int httpCode = http.GET();
-          if (httpCode == HTTP_CODE_OK) {
-              String payload = http.getString();
-              // Serial.println(payload);
-              StaticJsonDocument<300> filter;
-              filter["bestDifficulty"] = true;
-              filter["workersCount"] = true;
-              filter["workers"][0]["sessionId"] = true;
-              filter["workers"][0]["hashRate"] = true;
-              StaticJsonDocument<2048> doc;
-              deserializeJson(doc, payload, DeserializationOption::Filter(filter));
-              //Serial.println(serializeJsonPretty(doc, Serial));
-              if (doc.containsKey("workersCount")) pData.workersCount = doc["workersCount"].as<int>();
-              const JsonArray& workers = doc["workers"].as<JsonArray>();
-              float totalhashs = 0;
-              for (const JsonObject& worker : workers) {
-                totalhashs += worker["hashRate"].as<double>();
-                /* Serial.print(worker["sessionId"].as<String>()+": ");
-                Serial.print(" - "+worker["hashRate"].as<String>()+": ");
-                Serial.println(totalhashs); */
-              }
-              char totalhashs_s[16] = {0};
-              suffix_string(totalhashs, totalhashs_s, 16, 0);
-              pData.workersHash = String(totalhashs_s);
+// Called only from runAPICaller (background). Publishes into pData under lock.
+void fetchPoolData(void){
+    if(!((mPoolUpdate == 0) || (millis() - mPoolUpdate > UPDATE_POOL_min * 60 * 1000)))
+        return;
+    if (WiFi.status() != WL_CONNECTED) return;
 
-              double temp;
-              if (doc.containsKey("bestDifficulty")) {
-              temp = doc["bestDifficulty"].as<double>();            
-              char best_diff_string[16] = {0};
-              suffix_string(temp, best_diff_string, 16, 0);
-              pData.bestDifficulty = String(best_diff_string);
-              }
-              doc.clear();
-              mPoolUpdate = millis();
-              Serial.println("\n####### Pool Data OK!");               
-          } else {
-              Serial.println("\n####### Pool Data HTTP Error!");    
-              /* Serial.println(httpCode);
-              String payload = http.getString();
-              Serial.println(payload); */
-              // mPoolUpdate = millis();
-              pData.bestDifficulty = "P";
-              pData.workersHash = "E";
-              pData.workersCount = 0;
-              http.end();
-              return pData; 
+    pool_data tmp;
+    HTTPClient http;
+    http.setTimeout(8000);
+    try {
+      String btcWallet = Settings.BtcWallet;
+      if (btcWallet.indexOf(".")>0) btcWallet = btcWallet.substring(0,btcWallet.indexOf("."));
+#ifdef SCREEN_WORKERS_ENABLE
+      http.begin(poolAPIUrl+btcWallet);
+#else
+      http.begin(String(getPublicPool)+btcWallet);
+#endif
+      int httpCode = http.GET();
+      if (httpCode == HTTP_CODE_OK) {
+          String payload = http.getString();
+          StaticJsonDocument<300> filter;
+          filter["bestDifficulty"] = true;
+          filter["workersCount"] = true;
+          filter["workers"][0]["sessionId"] = true;
+          filter["workers"][0]["hashRate"] = true;
+          StaticJsonDocument<2048> doc;
+          deserializeJson(doc, payload, DeserializationOption::Filter(filter));
+          if (doc.containsKey("workersCount")) tmp.workersCount = doc["workersCount"].as<int>();
+          const JsonArray& workers = doc["workers"].as<JsonArray>();
+          float totalhashs = 0;
+          for (const JsonObject& worker : workers)
+            totalhashs += worker["hashRate"].as<double>();
+          char totalhashs_s[16] = {0};
+          suffix_string(totalhashs, totalhashs_s, 16, 0);
+          tmp.workersHash = String(totalhashs_s);
+          if (doc.containsKey("bestDifficulty")) {
+            char best_diff_string[16] = {0};
+            suffix_string(doc["bestDifficulty"].as<double>(), best_diff_string, 16, 0);
+            tmp.bestDifficulty = String(best_diff_string);
           }
-          http.end();
-        } catch(...) {
-          Serial.println("####### Pool Error!");          
-          // mPoolUpdate = millis();
-          pData.bestDifficulty = "P";
-          pData.workersHash = "Error";
-          pData.workersCount = 0;
-          http.end();
-          return pData;
-        } 
+          doc.clear();
+          mPoolUpdate = millis();
+      } else {
+          tmp.bestDifficulty = "P"; tmp.workersHash = "E"; tmp.workersCount = 0;
+      }
+      http.end();
+    } catch(...) {
+      Serial.println("####### Pool Error!");
+      tmp.bestDifficulty = "P"; tmp.workersHash = "Error"; tmp.workersCount = 0;
+      http.end();
     }
+    std::lock_guard<std::mutex> lk(s_apiMtx);
+    pData = tmp;
+}
+
+// Display-side: never touches the network.
+pool_data getPoolData(void){
+    std::lock_guard<std::mutex> lk(s_apiMtx);
     return pData;
+}
+
+// ---------------------------------------------------------------------
+//  Background task: all outbound HTTP for the status screens lives here so the
+//  display task never blocks on the network. Spawn once, after WiFi is up.
+// ---------------------------------------------------------------------
+void runAPICaller(void *name){
+    Serial.printf("\n[API] caller task started on core %d\n", xPortGetCoreID());
+    for (;;) {
+        if (WiFi.status() == WL_CONNECTED) {
+            fetchTime();
+            fetchBlockHeight();
+            fetchBTCprice();
+            updateGlobalData();
+            fetchPoolData();
+        }
+        // poll fast until the clock and block height have synced at least once
+        bool warmed = (mTriggerUpdate != 0) && (mHeightUpdate != 0);
+        vTaskDelay((warmed ? 15000 : 3000) / portTICK_PERIOD_MS);
+    }
 }

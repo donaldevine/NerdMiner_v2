@@ -208,6 +208,11 @@ void setup()
 
   vTaskPrioritySet(NULL, 4);
 
+  /******** CREATE API CALLER TASK *****/
+  // All status-screen HTTP (block height / price / global stats / pool) runs
+  // here so a slow endpoint can never stall the display task.
+  xTaskCreatePinnedToCore(runAPICaller, "APICaller", 8192, (void*)"(API)", 2, NULL, 0);
+
   /******** MONITOR SETUP *****/
   setup_monitor();
 }
