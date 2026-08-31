@@ -20,23 +20,18 @@
 
 #define UPDATE_BTC_min   1
 
-// Chain data APIs. The BLAKE2b hard-fork build reads them from mempool.guide
-// (the fork's explorer) so the block height / difficulty / hashrate on the
-// Clock and GlobalStats screens describe the chain being mined, not BTC.
-#ifdef POW_BLAKE2B
-  #define CHAIN_MEMPOOL_BASE "https://mempool.guide"
-#else
-  #define CHAIN_MEMPOOL_BASE "https://mempool.space"
-#endif
-
+// Chain-data APIs. Kept on mempool.space even for the BLAKE2b build: these run
+// on the display task and block it on each HTTP call, so they need an endpoint
+// that is known-reliable from the ESP32. (The fork explorer mempool.guide was
+// tried here but is not worth risking a frozen clock for a cosmetic number.)
 //API Block height
-#define getHeightAPI CHAIN_MEMPOOL_BASE "/api/blocks/tip/height"
+#define getHeightAPI "https://mempool.space/api/blocks/tip/height"
 #define UPDATE_Height_min 2
 
 //APIs Global Stats
-#define getGlobalHash CHAIN_MEMPOOL_BASE "/api/v1/mining/hashrate/3d"
-#define getDifficulty CHAIN_MEMPOOL_BASE "/api/v1/difficulty-adjustment"
-#define getFees CHAIN_MEMPOOL_BASE "/api/v1/fees/recommended"
+#define getGlobalHash "https://mempool.space/api/v1/mining/hashrate/3d"
+#define getDifficulty "https://mempool.space/api/v1/difficulty-adjustment"
+#define getFees "https://mempool.space/api/v1/fees/recommended"
 #define UPDATE_Global_min 2
 
 //API public-pool.io
