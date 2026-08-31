@@ -19,6 +19,12 @@ Original project https://github.com/valerio-vaccaro/HAN
 
 **ESP32 implementing Stratum protocol** to mine on solo pool. Pool can be changed but originally works with [public-pool.io](https://web.public-pool.io) (where Nerdminers are supported).
 
+> **Experimental: BLAKE2b hard-fork backend.** An optional build (`-D POW_BLAKE2B`)
+> mines the contentious *btc-blake2b* PoW fork (Knots `pow_hf_blake2b`, activation
+> block 961640) against a **local `datum_gateway`** instead of Bitcoin. This is a
+> separate chain and coin — **not BTC**. Envs: `ESP32-devKitv1-blake2b`,
+> `NerdminerV2-blake2b`. See [docs/BLAKE2B_MINING.md](docs/BLAKE2B_MINING.md).
+
 This project was initialy developed using ESP32-S3, but currently support other boards. It uses WifiManager to modify miner settings and save them to SPIFF.
 The microMiner comes with several screens to monitor it's working procedure and also to show you network mining stats.
 Currently includes:

@@ -16,6 +16,10 @@
 #include "ShaTests/nerdSHA_HWTest.h"
 #include "timeconst.h"
 
+#ifdef POW_BLAKE2B
+#include "blake2b/mining_blake2b.h"
+#endif
+
 #ifdef TOUCH_ENABLE
 #include "TouchHandler.h"
 #endif
@@ -141,7 +145,10 @@ void setup()
 
   /******** CREATE STRATUM TASK *****/
   static const char stratum_name[] = "(Stratum)";
- #if defined(CONFIG_IDF_TARGET_ESP32) && !defined(ESP32_2432S028R) && !defined(ESP32_2432S028_2USB)
+ #if defined(POW_BLAKE2B)
+  // BLAKE2b hard-fork backend: Sia-style stratum against a local datum_gateway
+  BaseType_t res2 = xTaskCreatePinnedToCore(runStratumWorkerBlake2b, "Stratum", 15000, (void*)stratum_name, 4, NULL,1);
+ #elif defined(CONFIG_IDF_TARGET_ESP32) && !defined(ESP32_2432S028R) && !defined(ESP32_2432S028_2USB)
   // Reduced stack for ESP32 classic to save memory
   BaseType_t res2 = xTaskCreatePinnedToCore(runStratumWorker, "Stratum", 12000, (void*)stratum_name, 4, NULL,1);
  #elif defined(ESP32_2432S028R) || defined(ESP32_2432S028_2USB)
@@ -159,7 +166,10 @@ void setup()
   // Start mining tasks
   //BaseType_t res = xTaskCreate(runWorker, name, 35000, (void*)name, 1, NULL);
   TaskHandle_t minerTask1, minerTask2 = NULL;
-  #ifdef HARDWARE_SHA265
+  #if defined(POW_BLAKE2B)
+    // Software BLAKE2b: no SHA hardware path, one hashing task per core
+    xTaskCreate(minerWorkerBlake2b, "MinerB2B-0", 6000, (void*)0, 1, &minerTask1);
+  #elif defined(HARDWARE_SHA265)
     #if defined(CONFIG_IDF_TARGET_ESP32)
     xTaskCreate(minerWorkerHw, "MinerHw-0", 3584, (void*)0, 3, &minerTask1); // Reduced for ESP32 classic
     //xTaskCreate(minerWorkerSw, "MinerSw-0", 5000, (void*)0, 1, &minerTask1); // Reduced for ESP32 classic
@@ -176,7 +186,9 @@ void setup()
   esp_task_wdt_add(minerTask1);
 
 #if (SOC_CPU_CORES_NUM >= 2)
-  #if defined(CONFIG_IDF_TARGET_ESP32)
+  #if defined(POW_BLAKE2B)
+  xTaskCreate(minerWorkerBlake2b, "MinerB2B-1", 6000, (void*)1, 1, &minerTask2);
+  #elif defined(CONFIG_IDF_TARGET_ESP32)
   xTaskCreate(minerWorkerSw, "MinerSw-1", 5000, (void*)1, 1, &minerTask2); // Reduced for ESP32 classic
   #else
   xTaskCreate(minerWorkerSw, "MinerSw-1", 6000, (void*)1, 1, &minerTask2);
